@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Eczema Tracker</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+body {
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  max-width: 700px;
+  margin: 40px auto;
+  padding: 20px;
+  background: #f0f4f8;
+  color: #333;
+}
+h1 {
+  text-align: center;
+  color: #2c3e50;
+}
+form label {
+  display: block;
+  margin-top: 12px;
+  font-weight: 600;
+}
+form input[type="text"],
+form input[type="number"],
+form textarea {
+  width: 100%;
+  padding: 8px;
+  margin-top: 4px;
+  border-radius: 6px;
+  border: 1.5px solid #ccc;
+}
+form textarea {
+  resize: vertical;
+  min-height: 60px;
+}
+button {
+  margin-top: 15px;
+  width: 100%;
+  padding: 12px;
+  font-size: 1rem;
+  background-color: #3498db;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+button:hover { background-color: #2980b9; }
+.entry {
+  background: white;
+  border-radius: 8px;
+  padding: 12px;
+  margin-top: 12px;
+  position: relative;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+}
+.entry .delete-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: #e74c3c;
+  color: white;
+  border: none;
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+}
+.entry .delete-btn:hover { background: #c0392b; }
+canvas { margin-top: 25px; }
+</style>
+</head>
+<body>
+
+<h1>🧴 Eczema Tracker</h1>
+
+<div id="loginDiv">
+  <label>Enter Username:</label>
+  <input type="text" id="usernameInput" placeholder="Your username" />
+  <label><input type="checkbox" id="consentCheckbox" /> I consent to my data being used for research/projects</label>
+  <button onclick="login()">Login</button>
+</div>
+
+<div id="trackerDiv" style="display:none;">
+  <p><strong>Logged in as:</strong> <span id="currentUser"></span> | <button onclick="logout()">Logout</button></p>
+  <form onsubmit="return false;">
+    <label for="itchiness">Itchiness (1-10)</label>
+    <input type="number" id="itchiness" min="1" max="10" required />
+    <label for="redness">Redness (1-10)</label>
+    <input type="number" id="redness" min="1" max="10" required />
+    <label for="creams">Creams used</label>
+    <textarea id="creams" placeholder="Describe creams used"></textarea>
+    <button onclick="addEntry()">Add Daily Log</button>
+  </form>
+
+  <div id="entries"></div>
+
+  <canvas id="scoreChart" width="400" height="200"></canvas>
+</div>
+
+<script>
+let currentUser = null;
+let entries = [];
+
+// Login function
+function login() {
+  const username = document.getElementById('usernameInput').value.trim();
+  const consent = document.getElementById('consentCheckbox').checked;
+  if (!username) { alert('Enter a username'); return; }
+  currentUser = username;
+
+  // Store consent
+  localStorage.setItem(username + '_consent', consent);
+
+  // Load user entries
+  const saved = localStorage.getItem(username + '_entries');
+  entries = saved ? JSON.parse(saved) : [];
+
+  document.getElementById('currentUser').textContent = username;
+  document.getElementById('loginDiv').style.display = 'none';
+  document.getElementById('trackerDiv').style.display = 'block';
+  renderEntries();
+  renderChart();
+}
+
+// Logout function
+function logout() {
+  currentUser = null;
+  entries = [];
+  document.getElementById('loginDiv').style.display = 'block';
+  document.getElementById('trackerDiv').style.display = 'none';
+}
+
+// Add a new log entry
+function addEntry() {
+  const itch = parseInt(document.getElementById('itchiness').value);
+  const red = parseInt(document.getElementById('redness').value);
+  const creams = document.getElementById('creams').value.trim();
+  if (!(itch >=1 && itch <=10) || !(red >=1 && red <=10)) { alert('Values must be 1-10'); return; }
+  const score = (itch + red)/2;
+  const entry = { date: new Date().toLocaleDateString(), itch, red, creams, score, timestamp: Date.now() };
+  entries.push(entry);
+  localStorage.setItem(currentUser + '_entries', JSON.stringify(entries));
+  document.getElementById('itchiness').value = '';
+  document.getElementById('redness').value = '';
+  document.getElementById('creams').value = '';
+  renderEntries();
+  renderChart();
+}
+
+// Delete an entry
+function deleteEntry(index) {
+  if (confirm('Delete this entry?')) {
+    entries.splice(index,1);
+    localStorage.setItem(currentUser + '_entries', JSON.stringify(entries));
+    renderEntries();
+    renderChart();
+  }
+}
+
+// Render entries
+function renderEntries() {
+  const div = document.getElementById('entries');
+  div.innerHTML = '';
+  if (entries.length === 0) { div.innerHTML = '<p>No logs yet.</p>'; return; }
+  entries.forEach((e,i)=>{
+    const entryDiv = document.createElement('div');
+    entryDiv.className = 'entry';
+    entryDiv.innerHTML = `
+      <strong>${e.date}</strong><br>
+      Itchiness: ${e.itch}<br>
+      Redness: ${e.red}<br>
+      Creams: ${e.creams || '<em>None</em>'}<br>
+      Score: ${e.score.toFixed(1)}
+      <button class="delete-btn" onclick="deleteEntry(${i})">&times;</button>
+    `;
+    div.appendChild(entryDiv);
+  });
+}
+
+// Render chart
+function renderChart() {
+  const ctx = document.getElementById('scoreChart').getContext('2d');
+  const labels = entries.map(e=>e.date);
+  const data = entries.map(e=>e.score);
+  if (window.myChart) window.myChart.destroy();
+  window.myChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: 'Eczema Score',
+        data: data,
+        fill: false,
+        borderColor: '#3498db',
+        tension: 0.2
+      }]
+    },
+    options: { scales: { y: { min: 0, max: 10 } } }
+  });
+}
+</script>
+
+</body>
+</html>
